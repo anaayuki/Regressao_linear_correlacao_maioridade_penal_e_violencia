@@ -1,0 +1,506 @@
+---
+title: "Trabalho final - Metodos IV"
+format: pdf
+editor: visual
+---
+
+Aluna: Ana Yuki Kurimoto Trigilio NUSP: 12507501. Noturno
+
+## Introdução
+
+Para o trabalho final, escolhi replicar o artigo "A redução da maioridade penal diminui a violência? Evidências de um estudo comparado" de Rodrigo Lins, Dalson Figueiredo Filho e Lucas Silva.
+
+Os dados utilizados pelos autores foram indicados no Quadro 1.
+
+![](images/clipboard-1525114068.png)
+
+Para iniciar a replicação do trabalho, comecei baixando o Banco de Dados.
+
+```{r}
+# Como Carregar o arquivo .tab como um data frame
+banco_de_dados <- read.delim("maioridade.tab")
+
+```
+
+Após carregar o banco de dados, limpei os valores NA e selecionei as variáveis de interesse
+
+```{r}
+banco_de_dados_limpo <- banco_de_dados %>%
+  select(
+    Homi_rate, 
+    IDH, 
+    ginmar_solt, 
+    DesempregoLongo, 
+    ACM_GV, 
+    ACR_Cipriani
+  ) %>%
+  na.omit()
+```
+
+Instalei alguns pacotes para replicar os gráficos e mapas usados
+
+```{r}
+#Pacotes usados para criar os mapas
+
+install.packages("sf")
+install.packages("rnaturalearth")
+install.packages("viridis")
+install.packages("rnaturalearthdata")
+
+library(ggplot2)
+library(dplyr)
+library(sf)          # Para dados espaciais (Shapefiles)
+library(rnaturalearth) # Para obter o mapa mundial
+library(readr)
+library(rnaturalearthdata)
+library(viridis)
+```
+
+Após, criei um data frame com a variável da taxa de homicídios da UNODC, para fazer o **Mapa 1**, que mostra a taxa de homicídios por país.
+
+```{r}
+banco_homicidios_UNODC <- banco_de_dados %>%
+  select(cname, Homi_rate_UNODC)
+
+banco_homicidios_UNODC_limpo <- banco_de_dados %>%
+  select(cname, Homi_rate_UNODC) %>%
+  na.omit()
+```
+
+```{r}
+mapa_mundial <- ne_countries(scale = "medium", returnclass = "sf") %>%
+  select(sovereignt, geometry)
+
+dados_mapa <- mapa_mundial %>%
+  left_join(banco_homicidios_UNODC_limpo, by = c("sovereignt" = "cname"))
+
+ggplot(dados_mapa) +
+  geom_sf(aes(fill = Homi_rate_UNODC), color = "white", size = 0.1) +
+  scale_fill_viridis_c(option = "viridis", name = "Nº Homicídios (UNODC)") +
+  theme_void() +
+  labs(title = "Taxa de Homicídios por 100 mil habitates, por país")
+```
+
+![](images/clipboard-2992082678.png){width="699"}
+
+Para criar o **Mapa 2**, referente à maioridade penal nos países do mundo, fiz o mesmo processo, mas criei um data frame com os dados de interesse, de Hazel.
+
+```{r}
+banco_maioridade_Hazel <- banco_de_dados %>%
+  select(cname, ACM_Hazel)
+
+banco_maioridade_Hazel_limpo <- banco_de_dados %>%
+  select(cname, ACM_Hazel) %>%
+  na.omit()
+```
+
+```{r}
+dados_mapa_2 <- mapa_mundial %>%
+  left_join(banco_maioridade_Hazel_limpo, by = c("sovereignt" = "cname"))
+
+ggplot(dados_mapa_2) +
+  geom_sf(aes(fill = ACM_Hazel), color = "white", size = 0.1) +
+  scale_fill_viridis_c(option = "viridis", name = "Idade maioridade penal (Hazel)") +
+  theme_void() +
+  labs(title = "Idade Maioridade Penal nos países")
+```
+
+![](images/clipboard-1432976770.png)
+
+Para criar a **figura 1**, que são os dois gráficos comparando as médias das idades da maioridade penal para os autores, Hazel e Grand Valley fiz o seguinte:
+
+```{r}
+install.packages(c("ggplot2", "tidyr", "dplyr"))
+library(ggplot2)
+library(tidyr)
+library(dplyr)
+
+banco_de_dados_comparado <- banco_de_dados %>%
+  select(ACM_Hazel, ACM_GV) %>%
+  pivot_longer(
+    cols = everything(), 
+    names_to = "Fonte_Dado", 
+    values_to = "Idade_Maioridade_Penal"
+  ) %>%
+  na.omit()
+
+grafico_histograma_comparado <- ggplot(
+  banco_de_dados_comparado, 
+  aes(x = Idade_Maioridade_Penal, fill = Fonte_Dado)
+) +
+  # Criar Histograma
+  geom_histogram(
+    bins = 10, # Número de barras (ajuste se necessário)
+    position = "identity",
+    alpha = 0.7, 
+    color = "black"
+  ) +
+  # Dividir em painéis (um para cada fonte)
+  facet_wrap(~ Fonte_Dado, ncol = 1) + 
+  
+  # Adicionar a Linha da Média para cada painel
+  geom_vline(
+    # Calcular a média dentro do dataframe
+    data = banco_de_dados_comparado %>% 
+      group_by(Fonte_Dado) %>% 
+      summarise(media = mean(Idade_Maioridade_Penal, na.rm = TRUE)),
+    aes(xintercept = media),
+    linetype = "dashed", 
+    color = "red", 
+    size = 1
+  ) +
+  
+  # 3.2. Ajustes estéticos
+  labs(
+    title = "Distribuição da Idade da Maioridade Penal por Fonte de Dados",
+    subtitle = "Comparação entre Hazel (2008) e Grand Valley (2012)",
+    x = "Idade da Maioridade Penal (Anos)",
+    y = "Frequência (Contagem de Países)",
+    fill = "Fonte"
+  ) +
+  theme_bw() +
+  scale_fill_manual(
+    values = c("ACM_Hazel" = "lightblue", "ACM_GV" = "darkred"),
+    labels = c("ACM_Hazel" = "Hazel (2008)", "ACM_GV" = "Grand Valley (2012)")
+  ) +
+  # Garantir que o eixo X tenha ticks claros para as idades
+  scale_x_continuous(breaks = seq(min(banco_de_dados_comparado$Idade_Maioridade_Penal), 
+                                  max(banco_de_dados_comparado$Idade_Maioridade_Penal), 
+                                  by = 1))
+
+# 3.3. Exibir o gráfico
+print(grafico_histograma_comparado)
+```
+
+![](images/clipboard-2800857463.png)
+
+Para fazer o **Mapa 3**, sobre a idade de responsabilidade criminal, a partir dos dados de Hazel eu fiz o seguinte:
+
+```{r}
+# Criar o novo banco apenas com a coluna acr_hazel: Idade de responsabilidade penal, fonte Hazel.
+banco_responsabilidade_Hazel <- banco_de_dados %>%
+  select(cname, ACR_Hazel)
+
+# Criar o banco removendo países que não têm dados (NAs)
+banco_responsabilidade_Hazel_limpo <- banco_de_dados %>%
+  select(cname, ACR_Hazel) %>%
+  na.omit()
+
+dados_mapa_3 <- mapa_mundial %>%
+  left_join(banco_responsabilidade_Hazel_limpo, by = c("sovereignt" = "cname"))
+
+ggplot(dados_mapa_3) +
+  geom_sf(aes(fill = ACR_Hazel), color = "white", size = 0.1) +
+  scale_fill_viridis_c(option = "viridis", name = "Idade responsabilidade penal (Hazel)") +
+  theme_void() +
+  labs(title = "Idade Responsabilidade Criminal nos países")
+```
+
+![](images/clipboard-2907217642.png)
+
+Para criar a figura 2, referente aos gráficos comparando a idade média da responsabilidade criminal para Hazel e para Cipriani, fiz:
+
+```{r}
+banco_de_dados_comparado_ACR <- banco_de_dados %>%
+  select(ACR_Hazel, ACR_Cipriani) %>%
+  pivot_longer(
+    cols = everything(), 
+    names_to = "Fonte_Dado", 
+    values_to = "Idade_Responsabilidade_Criminal"
+  ) %>%
+  na.omit()
+
+banco_de_dados_comparado_ACR <- banco_de_dados_comparado_ACR %>%
+  filter(!(Idade_Responsabilidade_Criminal == 999 & Fonte_Dado == "ACR_Cipriani"))
+
+grafico_histograma_comparado_ACR <- ggplot(
+  banco_de_dados_comparado_ACR, 
+  aes(x = Idade_Responsabilidade_Criminal, fill = Fonte_Dado)
+) +
+  # 1. Ajuste no histograma: binwidth = 1 garante uma barra por idade
+  geom_histogram(
+    binwidth = 1, 
+    position = "identity",
+    alpha = 0.7, 
+    color = "black"
+  ) +
+  
+  facet_wrap(~ Fonte_Dado, ncol = 1) + 
+  
+  # 2. Correção da herança (inherit.aes = FALSE)
+  geom_vline(
+    data = banco_de_dados_comparado_ACR %>% 
+      group_by(Fonte_Dado) %>% 
+      summarise(media = mean(Idade_Responsabilidade_Criminal, na.rm = TRUE)),
+    aes(xintercept = media),
+    inherit.aes = FALSE, # IMPORTANTE: ignora o 'x' do ggplot principal
+    linetype = "dashed", 
+    color = "red", 
+    linewidth = 1 # 'size' foi substituído por 'linewidth' em versões recentes
+  ) +
+  
+  labs(
+    title = "Distribuição da Idade da Responsabilidade Criminal por Fonte de Dados",
+    subtitle = "Comparação entre Hazel (2008) e Cipriani",
+    x = "Idade da Responsabilidade Criminal (Anos)",
+    y = "Frequência (Contagem de Países)",
+    fill = "Fonte"
+  ) +
+  theme_bw() +
+  scale_fill_manual(
+    values = c("ACR_Hazel" = "lightblue", "ACR_Cipriani" = "darkred"),
+    labels = c("ACR_Hazel" = "Hazel (2008)", "ACR_Cipriani" = "Cipriani")
+  ) +
+  
+  # 3. Correção dos limites (na.rm = TRUE)
+  scale_x_continuous(
+    breaks = seq(
+      min(banco_de_dados_comparado_ACR$Idade_Responsabilidade_Criminal, na.rm = TRUE), 
+      max(banco_de_dados_comparado_ACR$Idade_Responsabilidade_Criminal, na.rm = TRUE), 
+      by = 1
+    )
+  )
+
+print(grafico_histograma_comparado_ACR)
+
+```
+
+![](images/clipboard-3289624685.png)
+
+Para a **Figura 3**, há o teste de correlação entre idade de responsabilidade criminal e a de maioridade penal. Assim, comparei os dados:
+
+```{r}
+#Correlação entre idades de responsabilidade criminal e maioridade penal de Hazel
+
+teste_pearson <- cor.test(banco_responsabilidade_Hazel$ACR_Hazel, banco_maioridade_Hazel$ACM_Hazel)
+
+print(teste_pearson)
+
+#Pearson's product-moment correlation
+
+# data:  banco_responsabilidade_Hazel$ACR_Hazel and banco_maioridade_Hazel$ACM_Hazel
+# t = 3.7477, df = 52, p-value = 0.000449
+# alternative hypothesis: true correlation is not equal to 0
+# 95 percent confidence interval:
+# 0.2206375 0.6488013
+# sample estimates:
+#     cor 
+# 0.461154 
+
+```
+
+```{r}
+#Correlação entre idades de responsabilidade criminal de Hazel e maioridade penal de Grand Valley
+
+teste_pearson_Hazel_GV <- cor.test(banco_de_dados$ACR_Hazel, banco_de_dados$ACM_GV)
+print(teste_pearson_Hazel_GV)
+
+# Pearson's product-moment correlation
+
+# data:  banco_de_dados$ACR_Hazel and banco_de_dados$ACM_GV
+# t = 0.37123, df = 74, p-value = 0.7115
+# alternative hypothesis: true correlation is not equal to 0
+# 95 percent confidence interval:
+#  -0.1841307  0.2659847
+# sample estimates:
+#        cor 
+#   0.04311463 
+
+```
+
+```{r}
+#Correlação entre Responsabilidade Criminal de Cipriani e Maioridade Penal de Hazel
+
+teste_pearson_Hazel_GV <- cor.test(banco_de_dados$ACR_Cipriani, banco_de_dados$ACM_Hazel)
+print(teste_pearson_Hazel_GV)
+
+# Pearson's product-moment correlation
+
+# data:  banco_de_dados$ACR_Cipriani and banco_de_dados$ACM_Hazel
+# t = 2.0775, df = 51, p-value = 0.04281
+# alternative hypothesis: true correlation is not equal to 0
+# 95 percent confidence interval:
+#  0.009769332 0.511036157
+# sample estimates:
+#       cor 
+#  0.2793256 
+```
+
+```{r}
+#Correlação entre Responsabilidade Criminal de Cipriani e Maioridade Penal de GV
+
+teste_pearson_Hazel_GV <- cor.test(banco_de_dados$ACR_Cipriani, banco_de_dados$ACM_GV)
+print(teste_pearson_Hazel_GV)
+
+
+# 	Pearson's product-moment correlation
+
+# data:  banco_de_dados$ACR_Cipriani and banco_de_dados$ACM_GV
+# t = -0.24411, df = 118, p-value = 0.8076
+# alternative hypothesis: true correlation is not equal to 0
+#95 percent confidence interval:
+#  -0.2008991  0.1574084
+#  sample estimates:
+#         cor 
+# -0.02246678 
+```
+
+Após fazer os cálculos de correlação, fiz os 4 gráficos:
+
+```{r}
+install.packages("patchwork")
+library(patchwork)
+```
+
+```{r}
+criar_dispersao_final <- function(df, var_x, var_y, titulo, stats) {
+  # Extrai as colunas do banco de dados e cria um data frame temporário limpo
+  df_plot <- data.frame(
+    x = df[[var_x]], 
+    y = df[[var_y]]
+  ) %>% filter(!is.na(x), !is.na(y)) # Remove valores vazios para não dar erro
+  
+  ggplot(df_plot, aes(x = x, y = y)) +
+    geom_point(shape = 1, size = 2) +
+    labs(
+      title = titulo,
+      subtitle = stats,
+      x = "Maioridade Penal",
+      y = "Responsabilidade Criminal"
+    ) +
+    theme_bw() +
+    theme(
+      plot.title = element_text(hjust = 0.5, face = "italic", size = 10),
+      plot.subtitle = element_text(hjust = 0.5, size = 9),
+      panel.grid = element_blank()
+    )
+}
+
+# G1: Hazel / Hazel
+g1 <- criar_dispersao_final(banco_de_dados, "ACM_Hazel", "ACR_Hazel", 
+                            "Hazel (2008) / Hazel (2008)", 
+                            "r = 0,461 / p-valor = 0,000 / n = 54")
+
+# G2: Hazel / Grand Valley
+g2 <- criar_dispersao_final(banco_de_dados, "ACM_GV", "ACR_Hazel", 
+                            "Hazel (2008) / Grand Valley (2012)", 
+                            "r = 0,043 / p-valor = 0,712 / n = 76")
+
+# G3: Cipriani / Hazel
+g3 <- criar_dispersao_final(banco_de_dados, "ACM_Hazel", "ACR_Cipriani", 
+                            "Cipriani (2009) / Hazel (2008)", 
+                            "r = 0,279 / p-valor = 0,043 / n = 53")
+
+# G4: Cipriani / Grand Valley
+g4 <- criar_dispersao_final(banco_de_dados, "ACM_GV", "ACR_Cipriani", 
+                            "Cipriani (2009) / Grand Valley (2012)", 
+                            "r = -0,022 / p-valor = 0,811 / n = 119")
+
+figura_3_final <- (g1 + g2) / (g3 + g4) +
+  plot_annotation(
+    title = "Figura 3\nCorrelação entre idade de responsabilidade\ncriminal e a de maioridade penal",
+    caption = "Fonte: Gráficos elaborados pelos autores com base em Hazel (2008), Cipriani (2009) e Grand Valley State University (2012).",
+    theme = theme(
+      plot.title = element_text(hjust = 0.5, face = "bold", size = 12),
+      plot.caption = element_text(hjust = 0, size = 8)
+    )
+  )
+
+print(figura_3_final)
+```
+
+![](images/clipboard-1428251638.png)
+
+Para transformar corretamente os dados de ACR_Cipriani
+
+```{r}
+# Transforma todos os valores 999 da coluna ACR_Cipriani em NA
+banco_de_dados$ACR_Cipriani[banco_de_dados$ACR_Cipriani == 999] <- NA
+```
+
+Para fazer a primeira regressão linear, ou seja, **Tabela 3**, com os dados de Hazel, e com a variável dependente sendo a taxa de homicídios fiz o seguinte:
+
+```{r}
+# Executando a regressão linear múltipla (MQO)
+modelo_regressao_tabela3 <- lm(Homi_rate_UNODC ~ ACM_Hazel + IDH + ginet_solt + DesempregoLongo, data = banco_de_dados)
+
+# Visualizando os resultados 
+summary(modelo_regressao_tabela3)
+
+install.packages("lm.beta")
+library(lm.beta)
+
+lm.beta(modelo_regressao_tabela3) # Para visualizar os coeficientes padronizados
+```
+
+![](images/clipboard-212581215.png)
+
+O Multiple R-squared (0.4963): Indica que esse modelo explica aproximadamente **49,6%** da variação na taxa de homicídios.
+
+Já o Adjusted R-squared (0.4123): É uma medida mais conservadora que ajusta o $R^2$ pelo número de variáveis. Ele sugere que, na prática, **41%** da variação é explicada pelo modelo. É um valor moderado para ciências sociais
+
+Aqui em relação à variável Gini, ela é significante (for menor que 0,05, o resultado é estatisticamente significante). Quanto maior a desigualdade (Gini), maior a taxa de homicídios. Para cada 1 unidade de aumento no Gini, a taxa sobe 0.17.
+
+Em relação à variável IDH, ela é marginalmente significante (ao nível de 10%). Sugere que quanto maior o IDH, menor a taxa de homicídios, mas a evidência não é forte o suficiente para o padrão de 5%.
+
+Em relação à variável de maioridade penal de Hazel, ela é não significante. Não há evidência estatística sólida de que essa variável afete a taxa neste modelo. Tendo em vista que o p-valor é 0,1029. O mesmo acontece para a variável de desemprego, seu p-valor é de 0,3622.
+
+Apenas a variável Gini é estatisticamente relevante nesse modelo, considerando 95% de confiança.
+
+![](images/clipboard-2223187603.png)
+
+Quando olhamos para os coeficientes padronizados, temos o seguinte: para cada aumento de 1 desvio-padrão na desigualdade (ginet_solt), a taxa de homicídios aumenta 0.40 desvios-padrão, mantendo as outras variáveis constantes.
+
+Para fazer a segunda regressão linear, **Tabela 4**, em que a variante dependente é a taxa de homicídios, mas agora com os dados de Grand Valley:
+
+```{r}
+modelo_regressao_tabela4 <- lm(Homi_rate_UNODC ~ ACM_GV + IDH + ginet_solt + DesempregoLongo, data = banco_de_dados)
+
+summary(modelo_regressao_tabela4)
+
+lm.beta(modelo_regressao_tabela4)
+```
+
+![](images/clipboard-4235371426.png)
+
+Aqui, o $R^2$ ajustado subiu para 0.5056. Isso significa que este novo modelo consegue explicar **50,5%** da variação nas taxas de homicídio, um desempenho superior ao modelo anterior.
+
+Além disso, o p-valor é de 0,000019. O que sugere forte confiança.
+
+Nessa regressão há duas variáveis com forte significancia estatística:
+
+ginet_solt = para cada unidade de aumento, a taxa de homicídios aumenta 0,31. A variável de desemprego ao possuir o sinal negativo indica que quanto maior o desemprego de longa duração, menor a taxa de homicídios registrada.
+
+Para fazer a terceira regressão, **Tabela 5**, em que a variável dependente é a taxa de homicídios, mas usando os dados de Hazel, e a variável independente de Responsabilidade Criminal, fiz:
+
+```{r}
+modelo_regressao_tabela5 <- lm(Homi_rate_UNODC ~ ACR_Hazel + IDH + ginet_solt + DesempregoLongo,data = banco_de_dados)
+
+summary(modelo_regressao_tabela5)
+
+lm.beta(modelo_regressao_tabela5)
+```
+
+![](images/clipboard-3277153382.png)
+
+Este modelo explica **50,8%** da variação na taxa de homicídios. Além disso o p-valor também é muito relevante nesse modelo.
+
+A variável de Gini, aqui possui também forte correlação, e possível um p-valor que garante que é confiável. A variável IDH, no valor negativo, indica que países com maior desenvolvimento humano possuem taxas de homicídio menores. A variável de desemprego também aparece negativa, o que significa que quanto maior o desemprego de longa duração, menores as taxas de homicídio. Todas elas com p-valores significativos.
+
+Para fazer a quarta regressão linear, **Tabela 6**, em que a variável dependente é a taxa de homicídios, mas utilizando os dados de Cipriani, e a variavel independente de Responsabilidade Criminal, fiz:
+
+```{r}
+modelo_regressao_tabela6 <- lm(Homi_rate_UNODC ~ ACR_Cipriani + IDH + ginet_solt + DesempregoLongo,data = banco_de_dados)
+
+summary(modelo_regressao_tabela6)
+
+lm.beta(modelo_regressao_tabela6)
+```
+
+![](images/clipboard-829392891.png)
+
+Esse modelo explica aproximadamente **50,1%** da variação na taxa de homicídios. Ademais, o p-valor demonstra forte relevância estatística.
+
+Nesse modelo, a variável de Gini continua fortemente relevante, em 0,31. A variável de desemprego longo aqui é fortemente significante, pois tem o p-valor em 0,014.
+
+Este modelo reforça que a desigualdade social é o fator preditivo mais estável e potente para a taxa de homicídios em todos os seus testes. O IDH oscila no limite da significância, sugerindo que seu efeito protetivo é real, mas talvez dependa da inclusão de outros fatores ou de uma amostra maior.

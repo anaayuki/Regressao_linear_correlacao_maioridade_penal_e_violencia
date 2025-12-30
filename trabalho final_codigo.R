@@ -1,4 +1,11 @@
 
+library(usethis)
+usethis::create_github_token()
+usethis::use_git()
+usethis::use_github()
+
+gitcreds::gitcreds_set()
+
 # Carrega o arquivo .tab como um data frame
 banco_de_dados <- read.delim("maioridade.tab")
 
